@@ -78,6 +78,7 @@ import hpdcache_pkg::*;
     input  logic                                dir_refill_updt_sel_victim_i,
 
     input  logic                                dir_victim_sel_i,
+    input  logic [3:0] inst_ret_cnt_i,
     input  hpdcache_set_t                       dir_victim_set_i,
     output logic                                dir_victim_valid_o,
     output logic                                dir_victim_wback_o,
@@ -738,7 +739,7 @@ import hpdcache_pkg::*;
 
         .updt_i                   (updt_sel_victim),
         .updt_is_refill_i         (dir_refill_updt_sel_victim_i),
-        .inst_ret_cnt_i           (4'd0),
+        .inst_ret_cnt_i           (inst_ret_cnt_i),
         .csr_override_i           (1'b0),
         .updt_set_i               (updt_sel_victim_set),
         .updt_way_i               (updt_sel_victim_way),

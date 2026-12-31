@@ -78,6 +78,7 @@ module cva6_hpdcache_subsystem
     //    Cache management
     // Data cache enable - CSR_REGFILE
     input  logic dcache_enable_i,
+    input  logic [3:0] inst_ret_cnt_i,
     // Data cache flush - CONTROLLER
     input  logic dcache_flush_i,
     // Flush acknowledge - CONTROLLER
@@ -311,6 +312,7 @@ module cva6_hpdcache_subsystem
       .clk_i(clk_i),
       .rst_ni(rst_ni),
       .dcache_enable_i(dcache_enable_i),
+      .inst_ret_cnt_i(inst_ret_cnt_i),
       .dcache_flush_i(dcache_flush_i),
       .dcache_flush_ack_o(dcache_flush_ack_o),
       .dcache_miss_o(dcache_miss_o),

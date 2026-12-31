@@ -236,6 +236,7 @@ import hpdcache_pkg::*;
 
     //   Configuration signals
     input  logic                  cfg_enable_i,
+    input  logic [3:0] inst_ret_cnt_i,
     input  logic                  cfg_prefetch_updt_plru_i,
     input  logic                  cfg_rtab_single_entry_i,
     input  logic                  cfg_default_wb_i,
@@ -1044,6 +1045,7 @@ import hpdcache_pkg::*;
         .dir_refill_updt_sel_victim_i  (refill_updt_sel_victim_i),
 
         .dir_victim_sel_i              (st1_victim_sel),
+        .inst_ret_cnt_i                (inst_ret_cnt_i),
         .dir_victim_set_i              (st1_req_set),
         .dir_victim_valid_o            (st1_dir_victim_valid),
         .dir_victim_wback_o            (st1_dir_victim_wback),
