@@ -6,6 +6,7 @@
 #include <vector>
 #include <queue>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 #include <sstream>
 #include <regex>
@@ -145,6 +146,11 @@ int main(int argc, char **argv) {
     std::queue<AXI_Req> aw_queue;
     std::queue<uint32_t> b_queue;
 
+    const char* lat_env = std::getenv("MEM_LATENCY");
+    int mem_latency = (lat_env != nullptr) ? std::atoi(lat_env) : 0;
+    if (mem_latency < 0) mem_latency = 0;
+    int r_delay = 0, b_delay = 0;
+    printf("[CONFIG] AXI RAM Latency = %d clock cycles\n", mem_latency);
     bool r_active = false; uint64_t r_addr = 0; uint32_t r_id = 0; int r_beats = 0;
     bool w_active = false; uint64_t w_addr = 0; uint32_t w_id = 0; int w_beats = 0;
 
@@ -192,7 +198,19 @@ int main(int argc, char **argv) {
         // ==========================================================
         // Monitoring and comparison section (Co-simulation)
         // ==========================================================
-        if (top->commit_ack_o > 0 && !spike_log.empty()) {
+        if (top->commit_ack_o > 0 && spike_log.empty()) {
+            for (int i = 0; i < 2; i++) {
+                if ((top->commit_ack_o >> i) & 1) {
+                    uint64_t pc = (top->commit_pc_o >> (i * 32)) & 0xFFFFFFFFULL;
+                    uint64_t wdata = (top->commit_wdata_o >> (i * 32)) & 0xFFFFFFFFULL;
+                    uint32_t rd = (top->commit_rd_o >> (i * 5)) & 0x1F;
+                    printf("[CYC %5lu] COMMIT[%d]: PC=0x%08llx  rd=x%-2u  wdata=0x%08llx\n",
+                           (unsigned long)(main_time/2), i, (unsigned long long)pc, rd, (unsigned long long)wdata);
+                    last_commit_time = main_time;
+                }
+            }
+            if (main_time > 2000) break;
+        } else if (top->commit_ack_o > 0 && !spike_log.empty()) {
             for (int i = 0; i < 2; i++) { 
                 if ((top->commit_ack_o >> i) & 1) { 
                     
@@ -268,7 +286,7 @@ int main(int argc, char **argv) {
                         }
                         
                         // Print success log
-                        printf( ANSI_COLOR_GREEN "[MATCH] PC=0x%016llx | Spike: %s\n", (unsigned long long)pc, expected.full_line.c_str());
+                        printf( ANSI_COLOR_GREEN "[Cyc %6lu] [MATCH] PC=0x%016llx | Spike: %s\n", (unsigned long)(main_time / 2), (unsigned long long)pc, expected.full_line.c_str());
                         
                         spike_idx++;
                         last_commit_time = main_time; // Update the stall timer on a successful commit
@@ -282,28 +300,43 @@ int main(int argc, char **argv) {
         if (w_fire) {
             write_ram(ram, w_addr, captured_w_data, captured_w_strb);
             w_beats--; w_addr += 8;
-            if (captured_w_last || w_beats <= 0) { w_active = false; b_queue.push(w_id); }
+            if (captured_w_last || w_beats <= 0) {
+                w_active = false;
+                if (b_queue.empty()) b_delay = mem_latency;
+                b_queue.push(w_id);
+            }
         }
         if (r_fire) {
             r_beats--; r_addr += 8;
             if (r_beats <= 0) { r_active = false; }
         }
-        if (b_fire) { b_queue.pop(); }
+        if (b_fire) {
+            b_queue.pop();
+            if (!b_queue.empty()) b_delay = mem_latency;
+        }
 
         if (!r_active && !ar_queue.empty()) {
             r_active = true; r_addr  = ar_queue.front().addr; r_id = ar_queue.front().id; r_beats = ar_queue.front().len + 1;
+            r_delay = mem_latency;
             ar_queue.pop();
+        } else if (r_active && r_delay > 0) {
+            r_delay--;
+        }
+        if (!b_queue.empty() && b_delay > 0 && !b_fire) {
+            b_delay--;
         }
         if (!w_active && !aw_queue.empty()) {
             w_active = true; w_addr  = aw_queue.front().addr; w_id = aw_queue.front().id; w_beats = aw_queue.front().len + 1;
             aw_queue.pop();
         }
 
+        bool r_ready_now = r_active && (r_delay == 0);
+        bool b_ready_now = !b_queue.empty() && (b_delay == 0);
         top->axi_ar_ready_i = 1; top->axi_aw_ready_i = 1; 
-        top->axi_r_valid_i = r_active; top->axi_r_id_i = r_id; top->axi_r_resp_i = 0; top->axi_r_last_i = (r_active && r_beats == 1) ? 1 : 0;
-        top->axi_r_data_i = r_active ? read_ram(ram, r_addr) : 0;
+        top->axi_r_valid_i = r_ready_now; top->axi_r_id_i = r_id; top->axi_r_resp_i = 0; top->axi_r_last_i = (r_ready_now && r_beats == 1) ? 1 : 0;
+        top->axi_r_data_i = r_ready_now ? read_ram(ram, r_addr) : 0;
         top->axi_w_ready_i = w_active;
-        top->axi_b_valid_i = !b_queue.empty(); top->axi_b_id_i = b_queue.empty() ? 0 : b_queue.front(); top->axi_b_resp_i = 0;
+        top->axi_b_valid_i = b_ready_now; top->axi_b_id_i = b_ready_now ? b_queue.front() : 0; top->axi_b_resp_i = 0;
 
         top->clk_i = 0;
         top->eval();
