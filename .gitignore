@@ -35,3 +35,13 @@ fpga/build/
 .DS_Store
 Thumbs.db
 
+
+# Simulation build & waveform outputs
+sim/obj_dir/
+*.vcd
+*.fst
+*.dasm
+*.elf
+*.bin
+*.hex
+spike_trace.log
