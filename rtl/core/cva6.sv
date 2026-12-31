@@ -381,6 +381,7 @@ module cva6
   logic [CVA6Cfg.VLEN-1:0] pc_commit;
   logic eret;
   logic [CVA6Cfg.NrCommitPorts-1:0] commit_ack;
+  logic                             dcache_adapt_override_csr;
   logic [3:0]                       inst_ret_cnt_cache;
   always_comb begin
     inst_ret_cnt_cache = 4'd0;
@@ -1245,6 +1246,7 @@ module cva6
       .single_step_o           (single_step_csr_commit),
       .icache_en_o             (icache_en_csr),
       .dcache_en_o             (dcache_en_csr_nbdcache),
+      .dcache_adapt_override_o (dcache_adapt_override_csr),
       .acc_cons_en_o           (acc_cons_en_csr),
       .perf_addr_o             (addr_csr_perf),
       .perf_data_o             (data_csr_perf),
@@ -1491,6 +1493,11 @@ module cva6
         .icache_dreq_o (icache_dreq_cache_if),
 
         .dcache_enable_i   (dcache_en_csr_nbdcache),
+`ifdef FORCE_BASELINE
+        .dcache_adapt_override_i (1'b1),
+`else
+        .dcache_adapt_override_i (dcache_adapt_override_csr),
+`endif
         .inst_ret_cnt_i    (inst_ret_cnt_cache),
         .dcache_flush_i    (dcache_flush_ctrl_cache),
         .dcache_flush_ack_o(dcache_flush_ack_cache_ctrl),

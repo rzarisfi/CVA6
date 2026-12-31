@@ -123,6 +123,7 @@ import hpdcache_pkg::*;
 
     //      Configuration interface
     input  logic                          cfg_enable_i,
+    input  logic cfg_adapt_override_i,
     input  logic [3:0] inst_ret_cnt_i,
     input  wbuf_timecnt_t                 cfg_wbuf_threshold_i,
     input  logic                          cfg_wbuf_reset_timecnt_on_write_i,
@@ -650,6 +651,7 @@ import hpdcache_pkg::*;
         .ctrl_empty_o                       (ctrl_empty),
 
         .cfg_enable_i,
+        .cfg_adapt_override_i,
         .inst_ret_cnt_i,
         .cfg_prefetch_updt_plru_i,
         .cfg_rtab_single_entry_i,

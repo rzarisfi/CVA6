@@ -61,6 +61,7 @@ module cva6_hpdcache_wrapper
     //    Cache management
     // Data cache enable - CSR_REGFILE
     input  logic dcache_enable_i,
+    input  logic dcache_adapt_override_i,
     input  logic [3:0] inst_ret_cnt_i,
     // Data cache flush - CONTROLLER
     input  logic dcache_flush_i,
@@ -161,7 +162,7 @@ module cva6_hpdcache_wrapper
           .rst_ni,
 
           .hpdcache_req_sid_i(hpdcache_req_sid_t'(r)),
-          .csr_override_i    (1'b0),
+          .csr_override_i    (dcache_adapt_override_i),
 
           .cva6_req_i     (dcache_req_ports[r]),
           .cva6_req_o     (dcache_req_ports_o[r]),
@@ -200,7 +201,7 @@ module cva6_hpdcache_wrapper
         .rst_ni,
 
         .hpdcache_req_sid_i(hpdcache_req_sid_t'(NumPorts - 1)),
-        .csr_override_i    (1'b0),
+        .csr_override_i    (dcache_adapt_override_i),
 
         .cva6_req_i     (dcache_req_ports_i[NumPorts-1]),
         .cva6_req_o     (dcache_req_ports_o[NumPorts-1]),
@@ -368,6 +369,7 @@ module cva6_hpdcache_wrapper
       .wbuf_empty_o(wbuffer_empty_o),
 
       .cfg_enable_i                       (dcache_enable_i),
+      .cfg_adapt_override_i               (dcache_adapt_override_i),
       .inst_ret_cnt_i                     (inst_ret_cnt_i),
       .cfg_wbuf_threshold_i               (3'd2),
       .cfg_wbuf_reset_timecnt_on_write_i  (1'b1),
