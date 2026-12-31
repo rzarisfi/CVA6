@@ -52,7 +52,7 @@ VERILATOR_FLAGS = \
     --build \
     -j 0 \
     $(TRACE_FLAGS) \
-    -Wno-PINMISSING \
+    --no-assert -Wno-PINMISSING \
     -Wno-BLKANDNBLK \
     -Wno-fatal \
     -O1
