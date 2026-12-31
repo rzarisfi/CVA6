@@ -416,6 +416,7 @@ ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_mshr.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_rtab.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_uncached.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_victim_plru.sv
+${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_victim_adaptive.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_victim_random.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_victim_sel.sv
 ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/hpdcache_wbuf.sv

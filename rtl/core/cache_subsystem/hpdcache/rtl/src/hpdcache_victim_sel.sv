@@ -44,6 +44,9 @@ import hpdcache_pkg::*;
 
     //      Victim policy update interface
     input  logic                  updt_i,
+    input  logic                  updt_is_refill_i,
+    input  logic [3:0]            inst_ret_cnt_i,
+    input  logic                  csr_override_i,
     input  hpdcache_set_t         updt_set_i,
     input  hpdcache_way_vector_t  updt_way_i,
 
@@ -93,13 +96,16 @@ import hpdcache_pkg::*;
     //  Set-associative cache with pseudo least-recently-used victim selection
     else if (HPDcacheCfg.u.victimSel == HPDCACHE_VICTIM_PLRU)
     begin : gen_plru_victim_sel
-        hpdcache_victim_plru #(
+        hpdcache_victim_adaptive #(
             .HPDcacheCfg (HPDcacheCfg)
         ) victim_plru_i(
             .clk_i,
             .rst_ni,
 
             .updt_i,
+            .updt_is_refill_i,
+            .inst_ret_cnt_i,
+            .csr_override_i,
             .updt_set_i,
             .updt_way_i,
 
