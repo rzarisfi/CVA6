@@ -36,6 +36,7 @@ module cva6_hpdcache_if_adapter
 
     //  Port ID
     input hpdcache_req_sid_t hpdcache_req_sid_i,
+    input logic              csr_override_i,
 
     //  Request/response ports from/to the CVA6 core
     input  dcache_req_i_t         cva6_req_i,
@@ -105,7 +106,32 @@ module cva6_hpdcache_if_adapter
 
       assign hpdcache_req_abort_o = cva6_req_i.kill_req;
       assign hpdcache_req_tag_o = cva6_req_i.address_tag;
-      assign hpdcache_req_pma_o.uncacheable = hpdcache_req_is_uncacheable;
+      localparam int unsigned STREAM_LINE_W = CVA6Cfg.DCACHE_TAG_WIDTH + CVA6Cfg.DCACHE_INDEX_WIDTH - 4;
+      logic                                 ld_req_fire_q;
+      logic [CVA6Cfg.DCACHE_INDEX_WIDTH-1:0] ld_addr_idx_q;
+      logic [STREAM_LINE_W-1:0]             ld_line_addr;
+      logic                                 stream_bypass;
+
+      always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni) begin
+          ld_req_fire_q <= 1'b0;
+          ld_addr_idx_q <= '0;
+        end else begin
+          ld_req_fire_q <= cva6_req_i.data_req & hpdcache_req_ready_i;
+          if (cva6_req_i.data_req & hpdcache_req_ready_i)
+            ld_addr_idx_q <= cva6_req_i.address_index;
+        end
+      end
+
+      assign ld_line_addr = {cva6_req_i.address_tag, ld_addr_idx_q[CVA6Cfg.DCACHE_INDEX_WIDTH-1:4]};
+
+      hpdcache_stream_detector #(.LINE_ADDR_WIDTH(STREAM_LINE_W), .NUM_ENTRIES(4)) i_stream_detector (
+          .clk_i(clk_i), .rst_ni(rst_ni), .csr_override_i(csr_override_i),
+          .req_valid_i(ld_req_fire_q & ~cva6_req_i.kill_req),
+          .line_addr_i(ld_line_addr), .stream_bypass_o(stream_bypass)
+      );
+
+      assign hpdcache_req_pma_o.uncacheable = hpdcache_req_is_uncacheable | stream_bypass;
       assign hpdcache_req_pma_o.io = 1'b0;
       assign hpdcache_req_pma_o.wr_policy_hint = hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO;
 

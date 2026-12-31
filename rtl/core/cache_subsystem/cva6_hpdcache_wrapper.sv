@@ -161,6 +161,7 @@ module cva6_hpdcache_wrapper
           .rst_ni,
 
           .hpdcache_req_sid_i(hpdcache_req_sid_t'(r)),
+          .csr_override_i    (1'b0),
 
           .cva6_req_i     (dcache_req_ports[r]),
           .cva6_req_o     (dcache_req_ports_o[r]),
@@ -199,6 +200,7 @@ module cva6_hpdcache_wrapper
         .rst_ni,
 
         .hpdcache_req_sid_i(hpdcache_req_sid_t'(NumPorts - 1)),
+        .csr_override_i    (1'b0),
 
         .cva6_req_i     (dcache_req_ports_i[NumPorts-1]),
         .cva6_req_o     (dcache_req_ports_o[NumPorts-1]),
