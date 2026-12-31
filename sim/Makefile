@@ -102,6 +102,7 @@ _spike: _fw
 	mkdir -p $(SPIKE_DIR)
 	cp firmware.elf $(SPIKE_DIR)/firmware.elf
 	$(SPIKE) --isa=$(SPIKE_ISA) -l --log-commits $(SPIKE_DIR)/firmware.elf 2> spike_trace.log
+	awk '$$0 == prev { if (++c > 2) next } $$0 != prev { c = 0; prev = $$0 } 1' spike_trace.log > spike_trace.tmp && mv spike_trace.tmp spike_trace.log
 
 _prepare: _spike
 	@echo "--- Preparing simulation files ---"
