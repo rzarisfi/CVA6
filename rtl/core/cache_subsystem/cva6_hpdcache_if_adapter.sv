@@ -131,7 +131,11 @@ module cva6_hpdcache_if_adapter
           .line_addr_i(ld_line_addr), .stream_bypass_o(stream_bypass)
       );
 
-      assign hpdcache_req_pma_o.uncacheable = hpdcache_req_is_uncacheable | stream_bypass;
+      assign `ifdef USE_UNCACHEABLE_BYPASS
+        hpdcache_req_pma_o.uncacheable = hpdcache_req_is_uncacheable | stream_bypass;
+`else
+        hpdcache_req_pma_o.uncacheable = hpdcache_req_is_uncacheable;
+`endif
       assign hpdcache_req_pma_o.io = 1'b0;
       assign hpdcache_req_pma_o.wr_policy_hint = hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO;
 

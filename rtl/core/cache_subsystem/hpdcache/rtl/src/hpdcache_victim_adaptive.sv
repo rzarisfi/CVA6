@@ -65,6 +65,9 @@ import hpdcache_pkg::*;
     logic [31:0]                  epoch_cnt_q;
     logic                         active_policy_q; // 0 = PLRU, 1 = BIP
     logic                         streak_q;        // 2-epoch hysteresis counter (0 or 1)
+    //  Refill-side 4-entry Stream Detector + 1-entry intra-line hit suppressor
+    logic [3:0] st_valid_q; set_t [3:0] st_last_set_q; logic [3:0][1:0] st_conf_q; logic [3:0] st_dir_q;
+    logic [1:0] st_rr_q; logic last_st_valid_q; set_t last_st_set_q; way_vector_t last_st_way_q;
 
     //  -----------------------------------------------------------------------
     //  1. Victim Way Selection (Unchanged 4-priority Bit-PLRU selection)
@@ -129,7 +132,37 @@ import hpdcache_pkg::*;
     assign is_lru_leader = (updt_set_i[4:0] == 5'b00000);
     assign is_bip_leader = (updt_set_i[4:0] == 5'b00001);
 
+    logic [3:0] st_stride_hit, st_step_dir; logic st_match, stream_low_prio, is_last_stream_hit;
+    always_comb begin : stream_refill_lookup_comb
+        st_stride_hit = '0; st_step_dir = '0; st_match = 1'b0;
+        for (int i = 0; i < 4; i++) begin
+            if (st_valid_q[i]) begin
+                if (updt_set_i == st_last_set_q[i] + set_t'(1)) begin
+                    if (st_conf_q[i] == 2'd0 || st_dir_q[i] == 1'b0) begin
+                        st_stride_hit[i] = 1'b1; st_step_dir[i] = 1'b0;
+                        if (st_conf_q[i] >= 2'd2) st_match = 1'b1;
+                    end
+                end else if (updt_set_i == st_last_set_q[i] - set_t'(1)) begin
+                    if (st_conf_q[i] == 2'd0 || st_dir_q[i] == 1'b1) begin
+                        st_stride_hit[i] = 1'b1; st_step_dir[i] = 1'b1;
+                        if (st_conf_q[i] >= 2'd2) st_match = 1'b1;
+                    end
+                end
+            end
+        end
+    end
+`ifdef DISABLE_STREAM
+    assign stream_low_prio = 1'b0;
+`else
+    assign stream_low_prio = (~csr_override_i) & st_match;
+`endif
+    assign is_last_stream_hit = (~updt_is_refill_i) & (~csr_override_i) & last_st_valid_q &
+                                (updt_set_i == last_st_set_q) & (updt_way_i == last_st_way_q);
+
     always_comb begin : policy_select_comb
+`ifdef DISABLE_BIP
+        use_bip = 1'b0;
+`else
         if (csr_override_i) begin
             use_bip = 1'b0; // CSR override forces static PLRU baseline
         end else if (is_lru_leader) begin
@@ -139,11 +172,12 @@ import hpdcache_pkg::*;
         end else begin
             use_bip = active_policy_q; // Follower sets obey current winning policy
         end
+`endif
     end
 
     //  Hit -> always promote to MRU
     //  Refill -> MRU if PLRU or 1-in-32 counter hits 0; otherwise LRU (bit = 0)
-    assign insert_at_mru = (~updt_is_refill_i) || (~use_bip) || (bip_cnt_q == '0);
+    assign insert_at_mru = (~updt_is_refill_i) ? (~is_last_stream_hit) : ((~stream_low_prio) && ((~use_bip) || (bip_cnt_q == '0)));
 
     //  -----------------------------------------------------------------------
     //  3. Bit-PLRU / BIP Update Logic
@@ -172,7 +206,7 @@ import hpdcache_pkg::*;
 
     assign epoch_cnt_next = epoch_cnt_q + {28'd0, inst_ret_cnt_i};
     assign epoch_done     = (epoch_cnt_next >= EPOCH_LEN);
-    assign epoch_winner   = psel_q[PSEL_WIDTH-1]; // 1 = BIP, 0 = PLRU
+    logic psel_tie; assign psel_tie = (psel_q == PSEL_INIT); assign epoch_winner = (psel_q > PSEL_INIT);
 
     always_ff @(posedge clk_i or negedge rst_ni) begin : adaptive_state_ff
         if (!rst_ni) begin
@@ -182,6 +216,7 @@ import hpdcache_pkg::*;
             epoch_cnt_q     <= 32'd0;
             active_policy_q <= 1'b0; // Start in static PLRU
             streak_q        <= 1'b0;
+            st_valid_q <= '0; st_last_set_q <= '0; st_conf_q <= '0; st_dir_q <= '0; st_rr_q <= '0; last_st_valid_q <= 1'b0; last_st_set_q <= '0; last_st_way_q <= '0;
         end else begin
             //  Update Bit-PLRU array
             if (updt_i) begin
@@ -192,6 +227,23 @@ import hpdcache_pkg::*;
             if (updt_i && updt_is_refill_i && use_bip) begin
                 bip_cnt_q <= bip_cnt_q + 1'b1;
             end
+            //  Refill-side stream table update (not gated by epoch)
+            if (!csr_override_i && updt_i && updt_is_refill_i) begin
+                if (stream_low_prio) begin
+                    last_st_valid_q <= 1'b1; last_st_set_q <= updt_set_i; last_st_way_q <= updt_way_i;
+                end else if (last_st_valid_q && (updt_set_i == last_st_set_q) && (updt_way_i == last_st_way_q)) begin
+                    last_st_valid_q <= 1'b0;
+                end
+                if (|st_stride_hit) begin
+                    for (int i = 0; i < 4; i++) if (st_stride_hit[i]) begin
+                        st_last_set_q[i] <= updt_set_i; st_dir_q[i] <= st_step_dir[i];
+                        if (st_conf_q[i] != 2'd3) st_conf_q[i] <= st_conf_q[i] + 2'd1;
+                    end
+                end else begin
+                    st_valid_q[st_rr_q] <= 1'b1; st_last_set_q[st_rr_q] <= updt_set_i;
+                    st_conf_q[st_rr_q]  <= 2'd0; st_rr_q <= st_rr_q + 2'd1;
+                end
+            end
 
             //  CSR Override resets adaptive controller back to baseline PLRU
             if (csr_override_i) begin
@@ -199,9 +251,12 @@ import hpdcache_pkg::*;
                 streak_q        <= 1'b0;
                 epoch_cnt_q     <= 32'd0;
                 psel_q          <= PSEL_INIT;
+                st_valid_q <= '0; st_conf_q <= '0; st_dir_q <= '0; st_rr_q <= '0; last_st_valid_q <= 1'b0;
             end else if (epoch_done) begin
                 //  2-Epoch Hysteresis decision at Epoch boundary
-                if (epoch_winner != active_policy_q) begin
+                if (psel_tie) begin
+                    streak_q <= 1'b0;
+                end else if (epoch_winner != active_policy_q) begin
                     if (streak_q) begin
                         active_policy_q <= epoch_winner;
                         streak_q        <= 1'b0;
